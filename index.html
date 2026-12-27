@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>Lua Obfuscator PRO — Luraph-grade</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>🔒 Lua Obfuscator PRO</h1>
+  <p>VM-based · Anti-Debug · Anti-Tamper · Delta Compatible</p>
+</header>
+
+<main>
+  <section class="panel">
+    <label>Source (Lua)</label>
+    <textarea id="input" placeholder="print('Hello Delta')"></textarea>
+  </section>
+
+  <section class="controls">
+    <label><input type="checkbox" id="o-vm" checked> VM Mode</label>
+    <label><input type="checkbox" id="o-str" checked> String Encryption</label>
+    <label><input type="checkbox" id="o-num" checked> Number Obfuscation</label>
+    <label><input type="checkbox" id="o-rename" checked> Rename</label>
+    <label><input type="checkbox" id="o-flatten" checked> Control Flow</label>
+    <label><input type="checkbox" id="o-anti" checked> Anti-Debug</label>
+    <label><input type="checkbox" id="o-tamper" checked> Anti-Tamper</label>
+    <label><input type="checkbox" id="o-opaque" checked> Opaque Predicates</label>
+    <label><input type="checkbox" id="o-junk" checked> Junk Code</label>
+    <button id="btn-obf">⚡ Obfuscate</button>
+    <button id="btn-copy">📋 Copy</button>
+    <button id="btn-clear">🗑️ Clear</button>
+  </section>
+
+  <section class="panel">
+    <label>Result</label>
+    <textarea id="output" readonly></textarea>
+  </section>
+
+  <section class="stats" id="stats"></section>
+</main>
+
+<footer><small>Protect your own code only · Not for bypassing anti-cheat</small></footer>
+<script src="lua-parser.js"></script>
+<script src="obfuscator.js"></script>
+</body>
+</html>
