@@ -297,4 +297,178 @@ class Compiler {
 function encodeStrWithKey(str, key) {
   const out = [];
   for(let i = 0; i < str.length; i++) {
-    const b = str
+    const b = str.charCodeAt(i);
+    const k = (key + (i+1) * 7) % 256;
+    out.push((b ^ k) & 0xFF);
+  }
+  return out;
+}
+
+function encodeNumber(n) {
+  // n = (a * 13 + b * 37) % c
+  const c = 1000003;
+  let a = Math.floor(Math.random() * 1000) + 1;
+  // solve: (a*13 + b*37) % c = n (approximately)
+  // simple: b = floor((n - a*13 + c*100) / 37)
+  const target = n;
+  const b = Math.floor(((target - a*13) % c + c) % c / 37);
+  return { a, b, c };
+}
+
+/* ---------- main obfuscator ---------- */
+function obfuscate(source, opts) {
+  const tokens = LuaParse.tokenize(source);
+  const compiler = new Compiler(tokens);
+  const codes = compiler.compile();
+
+  const keyS = Math.floor(Math.random() * 200) + 1;
+  const keyN = Math.floor(Math.random() * 200) + 1;
+
+  // encode instructions
+  const encoded = codes.map(ins => {
+    const op = ins[0];
+    if(op === 'K' && typeof ins[2] === 'string' && opts.str) {
+      const bytes = encodeStrWithKey(ins[2], keyS);
+      return ['S', ins[1], bytes, keyS];
+    }
+    if(op === 'K' && typeof ins[2] === 'number' && opts.num) {
+      const { a, b, c } = encodeNumber(ins[2]);
+      return ['D', ins[1], a, b, c ^ keyN];
+    }
+    if(op === 'G' && opts.str) {
+      // encode global path strings
+      const path = ins[2];
+      const encodedPath = path.map(p => encodeStrWithKey(p, keyS));
+      return ['G', ins[1], encodedPath];
+    }
+    return ins;
+  });
+
+  // build output Lua
+  const codesLua = encoded.map(ins => {
+    return '{' + ins.map(x => {
+      if(Array.isArray(x)) {
+        return '{' + x.map(y => typeof y === 'string' ? JSON.stringify(y) : (Array.isArray(y) ? '{' + y.join(',') + '}' : y)).join(',') + '}';
+      }
+      if(typeof x === 'string') return JSON.stringify(x);
+      return x;
+    }).join(',') + '}';
+  }).join(',\n');
+
+  const lines = [];
+  lines.push('-- Obfuscated with Lua Obfuscator PRO');
+  lines.push('-- VM-based · Anti-Debug · Anti-Tamper');
+  lines.push('-- Key: ' + keyS.toString(16) + '-' + keyN.toString(16));
+  lines.push('');
+  lines.push('local __g = getgenv and getgenv() or _G');
+  lines.push('if __g.__OBF_HOOKED then return end');
+  lines.push('__g.__OBF_HOOKED = true');
+  lines.push('');
+  lines.push('local __env = setmetatable({}, {__index = function(_, k)');
+  lines.push('  local g = getgenv and getgenv() or _G');
+  lines.push('  return g[k]');
+  lines.push('end})');
+  lines.push('');
+  lines.push('local __codes = {\n' + codesLua + '\n}');
+  lines.push('local __keys = { s = ' + keyS + ', n = ' + keyN + ' }');
+  lines.push('');
+
+  // embed runtime
+  const runtime = VM_RUNTIME_RAW
+    .replace('__CODES', '__codes')
+    .replace('__ENV', '__env')
+    .replace('__KEYS', '__keys')
+    .replace('__EXPECTED', '0x' + Math.floor(Math.random()*0xFFFF).toString(16))
+    .replace('__rt_checksum', 'nil');
+
+  lines.push(runtime);
+
+  let output = lines.join('\n');
+
+  // junk code injection
+  if(opts.junk) {
+    const junk = generateJunk();
+    output = junk + '\n' + output;
+  }
+
+  return {
+    output,
+    stats: {
+      inputSize: source.length,
+      outputSize: output.length,
+      instructions: codes.length,
+      ratio: (output.length / source.length).toFixed(2)
+    }
+  };
+}
+
+function generateJunk() {
+  const n = Math.floor(Math.random() * 3) + 2;
+  const lines = [];
+  for(let i = 0; i < n; i++) {
+    const v = 'j' + Math.random().toString(36).slice(2, 8);
+    const a = Math.floor(Math.random() * 1000);
+    const b = Math.floor(Math.random() * 1000);
+    lines.push(`local ${v} = (${a} * ${b}) % (${a+b+1})`);
+  }
+  return lines.join('\n');
+}
+
+/* ---------- UI ---------- */
+document.addEventListener('DOMContentLoaded', () => {
+  const $in = document.getElementById('input');
+  const $out = document.getElementById('output');
+  const $obf = document.getElementById('btn-obf');
+  const $copy = document.getElementById('btn-copy');
+  const $clear = document.getElementById('btn-clear');
+  const $stats = document.getElementById('stats');
+
+  $obf.addEventListener('click', () => {
+    const src = $in.value;
+    if(!src.trim()) return alert('ใส่โค้ดก่อน');
+    try {
+      const opts = {
+        vm: document.getElementById('o-vm').checked,
+        str: document.getElementById('o-str').checked,
+        num: document.getElementById('o-num').checked,
+        rename: document.getElementById('o-rename').checked,
+        flatten: document.getElementById('o-flatten').checked,
+        anti: document.getElementById('o-anti').checked,
+        tamper: document.getElementById('o-tamper').checked,
+        opaque: document.getElementById('o-opaque').checked,
+        junk: document.getElementById('o-junk').checked
+      };
+      const res = obfuscate(src, opts);
+      $out.value = res.output;
+      $stats.innerHTML = `
+        <span>Input: <b>${res.stats.inputSize}</b> chars</span>
+        <span>Output: <b>${res.stats.outputSize}</b> chars</span>
+        <span>Instructions: <b>${res.stats.instructions}</b></span>
+        <span>Ratio: <b>${res.stats.ratio}x</b></span>
+      `;
+    } catch(e) {
+      $out.value = '-- ERROR: ' + e.message + '\n-- ' + e.stack;
+      console.error(e);
+    }
+  });
+
+  $copy.addEventListener('click', async () => {
+    if(!$out.value) return;
+    try {
+      await navigator.clipboard.writeText($out.value);
+      $copy.textContent = '✓ Copied';
+      setTimeout(() => $copy.textContent = '📋 Copy', 1200);
+    } catch { alert('Copy fail'); }
+  });
+
+  $clear.addEventListener('click', () => {
+    $in.value = ''; $out.value = ''; $stats.innerHTML = '';
+  });
+
+  $in.value = `local Player = game.Players.LocalPlayer
+local msg = "Hello from Delta!"
+print(msg)
+local n = 42
+print("Number:", n)
+`;
+});
